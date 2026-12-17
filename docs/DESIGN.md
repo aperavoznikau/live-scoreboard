@@ -87,13 +87,17 @@ changes the board. Check order is fixed: team names first, then scores.
 | `Match` | public | Immutable snapshot returned to callers |
 | `InMemoryScoreboard` | public | The only implementation |
 | `LiveMatch` | package-private | Mutable internal state of one match in progress |
+| `TeamNames` | package-private | Team name validation, normalization and comparison key |
+| `Scores` | package-private | Score validation (0 to 999) |
 | 8 exceptions | public | See table above |
 | `ScoreboardListener`, `ScoreboardEvent`, `EventType`, `Subscription` | public | Events, section 6 |
 
 ### Team name normalization
 
+Lives in `TeamNames`:
+
 ```java
-String display = name.strip().replaceAll("\\s+", " ");   // shown to callers
+String display = name.strip().replaceAll("\\p{javaWhitespace}+", " ");   // shown to callers
 String key     = display.toLowerCase(Locale.ROOT);        // used for comparison
 ```
 

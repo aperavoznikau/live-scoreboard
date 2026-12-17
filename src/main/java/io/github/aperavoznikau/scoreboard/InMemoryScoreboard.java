@@ -3,17 +3,12 @@ package io.github.aperavoznikau.scoreboard;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * In-memory implementation of {@link Scoreboard}. Not thread-safe.
  */
 public final class InMemoryScoreboard implements Scoreboard {
 
-    // Same whitespace definition as String.strip() and String.isBlank().
-    private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}+");
-    private static final int MAX_SCORE = 999;
     private static final Comparator<LiveMatch> SUMMARY_ORDER =
             Comparator.comparingInt(LiveMatch::totalScore).reversed()
                     .thenComparing(Comparator.comparingLong(LiveMatch::startSequence).reversed());
@@ -23,10 +18,10 @@ public final class InMemoryScoreboard implements Scoreboard {
 
     @Override
     public Match startMatch(String homeTeam, String awayTeam) {
-        String home = normalize(homeTeam, "homeTeam");
-        String away = normalize(awayTeam, "awayTeam");
-        String homeKey = key(home);
-        String awayKey = key(away);
+        String home = TeamNames.normalize(homeTeam, "homeTeam");
+        String away = TeamNames.normalize(awayTeam, "awayTeam");
+        String homeKey = TeamNames.key(home);
+        String awayKey = TeamNames.key(away);
         if (homeKey.equals(awayKey)) {
             throw new SameTeamException(home);
         }
@@ -40,10 +35,10 @@ public final class InMemoryScoreboard implements Scoreboard {
 
     @Override
     public Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore) {
-        String home = normalize(homeTeam, "homeTeam");
-        String away = normalize(awayTeam, "awayTeam");
-        requireValidScore(homeScore, "homeScore");
-        requireValidScore(awayScore, "awayScore");
+        String home = TeamNames.normalize(homeTeam, "homeTeam");
+        String away = TeamNames.normalize(awayTeam, "awayTeam");
+        Scores.requireValid(homeScore, "homeScore");
+        Scores.requireValid(awayScore, "awayScore");
 
         LiveMatch match = findMatch(home, away);
         match.updateScore(homeScore, awayScore);
@@ -59,8 +54,8 @@ public final class InMemoryScoreboard implements Scoreboard {
     }
 
     private LiveMatch findMatch(String home, String away) {
-        String homeKey = key(home);
-        String awayKey = key(away);
+        String homeKey = TeamNames.key(home);
+        String awayKey = TeamNames.key(away);
         return matches.stream()
                 .filter(match -> match.isBetween(homeKey, awayKey))
                 .findFirst()
@@ -71,25 +66,5 @@ public final class InMemoryScoreboard implements Scoreboard {
         if (matches.stream().anyMatch(match -> match.involves(teamKey))) {
             throw new TeamAlreadyPlayingException(team);
         }
-    }
-
-    private static String normalize(String teamName, String parameterName) {
-        if (teamName == null || teamName.isBlank()) {
-            throw new InvalidTeamNameException(parameterName + " must not be null or blank");
-        }
-        return WHITESPACE.matcher(teamName.strip()).replaceAll(" ");
-    }
-
-    private static void requireValidScore(int score, String parameterName) {
-        if (score < 0) {
-            throw new NegativeScoreException(parameterName, score);
-        }
-        if (score > MAX_SCORE) {
-            throw new ScoreTooHighException(parameterName, score, MAX_SCORE);
-        }
-    }
-
-    private static String key(String normalizedTeamName) {
-        return normalizedTeamName.toLowerCase(Locale.ROOT);
     }
 }
