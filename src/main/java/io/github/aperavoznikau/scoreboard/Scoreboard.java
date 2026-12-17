@@ -1,5 +1,7 @@
 package io.github.aperavoznikau.scoreboard;
 
+import java.util.List;
+
 /**
  * Live Football World Cup scoreboard: keeps the matches currently in progress.
  *
@@ -37,4 +39,12 @@ public interface Scoreboard {
      *                                  in this home/away order
      */
     Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore);
+
+    /**
+     * Returns the matches in progress ordered by total score, highest first.
+     * Matches with the same total score are ordered by start, most recently started first.
+     *
+     * @return unmodifiable snapshot; later scoreboard changes are not reflected in it
+     */
+    List<Match> getSummary();
 }

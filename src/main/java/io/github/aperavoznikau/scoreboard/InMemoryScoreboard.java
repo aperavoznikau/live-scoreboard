@@ -1,6 +1,7 @@
 package io.github.aperavoznikau.scoreboard;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -13,8 +14,12 @@ public final class InMemoryScoreboard implements Scoreboard {
     // Same whitespace definition as String.strip() and String.isBlank().
     private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}+");
     private static final int MAX_SCORE = 999;
+    private static final Comparator<LiveMatch> SUMMARY_ORDER =
+            Comparator.comparingInt(LiveMatch::totalScore).reversed()
+                    .thenComparing(Comparator.comparingLong(LiveMatch::startSequence).reversed());
 
     private final List<LiveMatch> matches = new ArrayList<>();
+    private long nextStartSequence;
 
     @Override
     public Match startMatch(String homeTeam, String awayTeam) {
@@ -28,7 +33,7 @@ public final class InMemoryScoreboard implements Scoreboard {
         requireNotPlaying(home, homeKey);
         requireNotPlaying(away, awayKey);
 
-        LiveMatch match = new LiveMatch(home, away, homeKey, awayKey);
+        LiveMatch match = new LiveMatch(home, away, homeKey, awayKey, nextStartSequence++);
         matches.add(match);
         return match.toMatch();
     }
@@ -43,6 +48,14 @@ public final class InMemoryScoreboard implements Scoreboard {
         LiveMatch match = findMatch(home, away);
         match.updateScore(homeScore, awayScore);
         return match.toMatch();
+    }
+
+    @Override
+    public List<Match> getSummary() {
+        return matches.stream()
+                .sorted(SUMMARY_ORDER)
+                .map(LiveMatch::toMatch)
+                .toList();
     }
 
     private LiveMatch findMatch(String home, String away) {

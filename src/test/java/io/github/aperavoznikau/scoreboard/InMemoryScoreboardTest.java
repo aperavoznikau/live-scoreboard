@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -173,8 +175,110 @@ class InMemoryScoreboardTest {
     }
 
     @Test
+    void updateScoreRejectedLeavesScoreUnchanged() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.updateScore("Mexico", "Canada", 2, 1);
+
+        assertThrows(NegativeScoreException.class, () -> scoreboard.updateScore("Mexico", "Canada", -1, 0));
+        assertThrows(ScoreTooHighException.class, () -> scoreboard.updateScore("Mexico", "Canada", 0, 1000));
+        assertThrows(MatchNotFoundException.class, () -> scoreboard.updateScore("Canada", "Mexico", 0, 0));
+
+        assertEquals(List.of(new Match("Mexico", "Canada", 2, 1)), scoreboard.getSummary());
+    }
+
+    @Test
     void updateScoreChecksScoresBeforeLookingUpMatch() {
         assertThrows(NegativeScoreException.class, () -> scoreboard.updateScore("Mexico", "Canada", -1, 0));
         assertThrows(ScoreTooHighException.class, () -> scoreboard.updateScore("Mexico", "Canada", 1000, 0));
+    }
+
+    @Test
+    void getSummaryIsEmptyForNewBoard() {
+        assertEquals(List.of(), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryReturnsStartedMatch() {
+        scoreboard.startMatch("Mexico", "Canada");
+
+        assertEquals(List.of(new Match("Mexico", "Canada", 0, 0)), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryOrdersByTotalScoreDescending() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+        scoreboard.updateScore("Mexico", "Canada", 3, 2);
+        scoreboard.updateScore("Spain", "Brazil", 1, 0);
+
+        assertEquals(List.of(
+                new Match("Mexico", "Canada", 3, 2),
+                new Match("Spain", "Brazil", 1, 0)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryOrdersTiesByMostRecentlyStartedFirst() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+
+        assertEquals(List.of(
+                new Match("Spain", "Brazil", 0, 0),
+                new Match("Mexico", "Canada", 0, 0)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryBreaksTiesByStartOrderNotByUpdateOrder() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+        scoreboard.updateScore("Spain", "Brazil", 1, 1);
+        scoreboard.updateScore("Mexico", "Canada", 1, 1);
+
+        assertEquals(List.of(
+                new Match("Spain", "Brazil", 1, 1),
+                new Match("Mexico", "Canada", 1, 1)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryMatchesTaskExample() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+        scoreboard.startMatch("Germany", "France");
+        scoreboard.startMatch("Uruguay", "Italy");
+        scoreboard.startMatch("Argentina", "Australia");
+        scoreboard.updateScore("Mexico", "Canada", 0, 5);
+        scoreboard.updateScore("Spain", "Brazil", 10, 2);
+        scoreboard.updateScore("Germany", "France", 2, 2);
+        scoreboard.updateScore("Uruguay", "Italy", 6, 6);
+        scoreboard.updateScore("Argentina", "Australia", 3, 1);
+
+        assertEquals(List.of(
+                new Match("Uruguay", "Italy", 6, 6),
+                new Match("Spain", "Brazil", 10, 2),
+                new Match("Mexico", "Canada", 0, 5),
+                new Match("Argentina", "Australia", 3, 1),
+                new Match("Germany", "France", 2, 2)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryReturnsUnmodifiableList() {
+        scoreboard.startMatch("Mexico", "Canada");
+        List<Match> summary = scoreboard.getSummary();
+
+        assertThrows(UnsupportedOperationException.class, () -> summary.add(new Match("Spain", "Brazil", 0, 0)));
+    }
+
+    @Test
+    void getSummaryIsNotAffectedByLaterUpdates() {
+        scoreboard.startMatch("Mexico", "Canada");
+        List<Match> summary = scoreboard.getSummary();
+
+        scoreboard.updateScore("Mexico", "Canada", 1, 0);
+        scoreboard.startMatch("Spain", "Brazil");
+
+        assertEquals(List.of(new Match("Mexico", "Canada", 0, 0)), summary);
     }
 }

@@ -9,14 +9,16 @@ final class LiveMatch {
     private final String awayTeam;
     private final String homeKey;
     private final String awayKey;
+    private final long startSequence;
     private int homeScore;
     private int awayScore;
 
-    LiveMatch(String homeTeam, String awayTeam, String homeKey, String awayKey) {
+    LiveMatch(String homeTeam, String awayTeam, String homeKey, String awayKey, long startSequence) {
         this.homeTeam = homeTeam;
         this.awayTeam = awayTeam;
         this.homeKey = homeKey;
         this.awayKey = awayKey;
+        this.startSequence = startSequence;
     }
 
     boolean involves(String teamKey) {
@@ -30,6 +32,15 @@ final class LiveMatch {
     void updateScore(int homeScore, int awayScore) {
         this.homeScore = homeScore;
         this.awayScore = awayScore;
+    }
+
+    int totalScore() {
+        return homeScore + awayScore;
+    }
+
+    /** Increases with each started match; a higher value means started more recently. */
+    long startSequence() {
+        return startSequence;
     }
 
     Match toMatch() {
