@@ -23,6 +23,15 @@ final class LiveMatch {
         return homeKey.equals(teamKey) || awayKey.equals(teamKey);
     }
 
+    boolean isBetween(String homeTeamKey, String awayTeamKey) {
+        return homeKey.equals(homeTeamKey) && awayKey.equals(awayTeamKey);
+    }
+
+    void updateScore(int homeScore, int awayScore) {
+        this.homeScore = homeScore;
+        this.awayScore = awayScore;
+    }
+
     Match toMatch() {
         return new Match(homeTeam, awayTeam, homeScore, awayScore);
     }

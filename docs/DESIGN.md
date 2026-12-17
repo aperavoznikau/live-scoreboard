@@ -30,7 +30,7 @@ README commit, and this section will then link to it.
 | 3 | Match identity | A match in progress is identified by its (home, away) pair. Swapped order does not match. |
 | 4 | Team names | Normalized: trimmed, inner whitespace collapsed, compared case-insensitively (`Locale.ROOT`). Displayed as given on start (after whitespace normalization). No check against a list of national teams. |
 | 5 | Invalid names | `null`, empty or blank names are rejected. A team cannot play itself (after normalization). |
-| 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Negative values are rejected. |
+| 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Each score must be from 0 to 999: a sanity limit that rejects garbage input such as typos or uninitialized values. |
 | 7 | Unknown match | Updating or finishing a match that is not in progress is an error, not a no-op. |
 | 8 | Finish | A finished match is removed; no history is kept. The same teams may start a new match afterwards. |
 | 9 | Summary | Immutable snapshot. Tie-break uses the order of `startMatch` calls, not wall-clock time. |
@@ -68,6 +68,7 @@ All exceptions are unchecked and specific to the case. Argument errors extend
 | `null`, empty or blank team name | `InvalidTeamNameException` | `IllegalArgumentException` | all operations taking team names |
 | Home and away are the same team | `SameTeamException` | `IllegalArgumentException` | `startMatch` |
 | Negative score | `NegativeScoreException` | `IllegalArgumentException` | `updateScore` |
+| Score above 999 | `ScoreTooHighException` | `IllegalArgumentException` | `updateScore` |
 | Team already in a match in progress | `TeamAlreadyPlayingException` | `IllegalStateException` | `startMatch` |
 | No match in progress for (home, away) | `MatchNotFoundException` | `IllegalStateException` | `updateScore`, `finishMatch` |
 | `null` listener | `InvalidListenerException` | `IllegalArgumentException` | `subscribe` (section 6) |
@@ -86,7 +87,7 @@ changes the board. Check order is fixed: team names first, then scores.
 | `Match` | public | Immutable snapshot returned to callers |
 | `InMemoryScoreboard` | public | The only implementation |
 | `LiveMatch` | package-private | Mutable internal state of one match in progress |
-| 7 exceptions | public | See table above |
+| 8 exceptions | public | See table above |
 | `ScoreboardListener`, `ScoreboardEvent`, `EventType`, `Subscription` | public | Events, section 6 |
 
 ### Team name normalization
@@ -121,7 +122,8 @@ Comparator.comparingInt(LiveMatch::totalScore).reversed()
 ```
 
 The rule from the task is readable directly in the comparator; it does not
-depend on list order or sort stability.
+depend on list order or sort stability. The total cannot overflow `int`:
+each score is at most 999.
 
 ### Operations
 
@@ -306,8 +308,10 @@ Each commit compiles, passes its tests and adds one step.
 4. `feat`: start a match (`Scoreboard`, `Match`, `InMemoryScoreboard`, `LiveMatch`,
    name validation and normalization, `InvalidTeamNameException`,
    `SameTeamException`, `TeamAlreadyPlayingException`)
-5. `feat`: update score
-6. `feat`: summary ordering, plus the acceptance test from the task
+5. `feat`: update score (`NegativeScoreException`, `ScoreTooHighException`,
+   `MatchNotFoundException`)
+6. `feat`: summary ordering, plus the acceptance test from the task and
+   "rejected update leaves the score unchanged" tests
 7. `feat`: finish a match
 8. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
 9. `docs`: README (assumptions, reasoning, trade-offs); assumptions move from

@@ -12,6 +12,7 @@ public final class InMemoryScoreboard implements Scoreboard {
 
     // Same whitespace definition as String.strip() and String.isBlank().
     private static final Pattern WHITESPACE = Pattern.compile("\\p{javaWhitespace}+");
+    private static final int MAX_SCORE = 999;
 
     private final List<LiveMatch> matches = new ArrayList<>();
 
@@ -32,6 +33,27 @@ public final class InMemoryScoreboard implements Scoreboard {
         return match.toMatch();
     }
 
+    @Override
+    public Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore) {
+        String home = normalize(homeTeam, "homeTeam");
+        String away = normalize(awayTeam, "awayTeam");
+        requireValidScore(homeScore, "homeScore");
+        requireValidScore(awayScore, "awayScore");
+
+        LiveMatch match = findMatch(home, away);
+        match.updateScore(homeScore, awayScore);
+        return match.toMatch();
+    }
+
+    private LiveMatch findMatch(String home, String away) {
+        String homeKey = key(home);
+        String awayKey = key(away);
+        return matches.stream()
+                .filter(match -> match.isBetween(homeKey, awayKey))
+                .findFirst()
+                .orElseThrow(() -> new MatchNotFoundException(home, away));
+    }
+
     private void requireNotPlaying(String team, String teamKey) {
         if (matches.stream().anyMatch(match -> match.involves(teamKey))) {
             throw new TeamAlreadyPlayingException(team);
@@ -43,6 +65,15 @@ public final class InMemoryScoreboard implements Scoreboard {
             throw new InvalidTeamNameException(parameterName + " must not be null or blank");
         }
         return WHITESPACE.matcher(teamName.strip()).replaceAll(" ");
+    }
+
+    private static void requireValidScore(int score, String parameterName) {
+        if (score < 0) {
+            throw new NegativeScoreException(parameterName, score);
+        }
+        if (score > MAX_SCORE) {
+            throw new ScoreTooHighException(parameterName, score, MAX_SCORE);
+        }
     }
 
     private static String key(String normalizedTeamName) {

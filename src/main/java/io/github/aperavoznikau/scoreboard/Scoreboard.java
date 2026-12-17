@@ -19,4 +19,22 @@ public interface Scoreboard {
      * @throws TeamAlreadyPlayingException  if either team is already in a match in progress
      */
     Match startMatch(String homeTeam, String awayTeam);
+
+    /**
+     * Sets the score of a match in progress. Scores are absolute values, not increments,
+     * so a lower score than before is allowed (a correction).
+     * Team names are checked first, then scores, then whether the match is in progress.
+     *
+     * @param homeTeam  home team name, as in {@link #startMatch}
+     * @param awayTeam  away team name, as in {@link #startMatch}
+     * @param homeScore new home score, from 0 to 999
+     * @param awayScore new away score, from 0 to 999
+     * @return snapshot of the updated match, with team names as given on start
+     * @throws InvalidTeamNameException if a name is {@code null}, empty or blank
+     * @throws NegativeScoreException   if a score is negative
+     * @throws ScoreTooHighException    if a score is above 999
+     * @throws MatchNotFoundException   if there is no match in progress between these teams
+     *                                  in this home/away order
+     */
+    Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore);
 }
