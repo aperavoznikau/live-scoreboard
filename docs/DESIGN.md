@@ -320,9 +320,11 @@ Each commit compiles, passes its tests and adds one step.
    `Scores` (no behaviour change)
 8. `feat`: finish a match
 9. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
-10. `docs`: README (assumptions, reasoning, trade-offs); assumptions move from
-    section 2 here, and section 2 links to README
-11. `feat`: subscribe to match events (section 6: `ScoreboardListener`,
+10. `feat`: subscribe to match events (section 6: `ScoreboardListener`,
     `ScoreboardEvent`, `EventType`, `Subscription`, `InvalidListenerException`,
-    `ListenerReentrancyException`), with a README section
+    `ListenerReentrancyException`)
+11. `docs`: README (assumptions, reasoning, trade-offs, and the additional
+    operation: why it was chosen, asynchronous delivery and the deadlock
+    limitation as future work); assumptions move from section 2 here, and
+    section 2 links to README
 12. `docs`: AI.md
