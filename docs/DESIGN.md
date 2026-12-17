@@ -28,7 +28,7 @@ README commit, and this section will then link to it.
 | 1 | Start | A match starts 0–0. First team is home, second is away. |
 | 2 | Team uniqueness | A team can be in at most one match in progress. |
 | 3 | Match identity | A match in progress is identified by its (home, away) pair. Swapped order does not match. |
-| 4 | Team names | Normalized: trimmed, inner whitespace collapsed, compared case-insensitively (`Locale.ROOT`). Displayed as given on start (after whitespace normalization). No check against a list of national teams. |
+| 4 | Team names | Normalized: surrounding whitespace removed (`strip()`), compared case-insensitively (`Locale.ROOT`). Whitespace inside a name is kept as given, so `Costa  Rica` and `Costa Rica` are different teams. Displayed as given on start, without surrounding whitespace. No check against a list of national teams. |
 | 5 | Invalid names | `null`, empty or blank names are rejected. A team cannot play itself (after normalization). |
 | 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Negative values are rejected; there is no upper limit. |
 | 7 | Unknown match | Updating or finishing a match that is not in progress is an error, not a no-op. |
@@ -95,8 +95,8 @@ changes the board. Check order is fixed: team names first, then scores.
 Lives in `TeamNames`:
 
 ```java
-String display = name.strip().replaceAll("\\p{javaWhitespace}+", " ");   // shown to callers
-String key     = display.toLowerCase(Locale.ROOT);        // used for comparison
+String display = name.strip();                     // shown to callers
+String key     = display.toLowerCase(Locale.ROOT);  // used for comparison
 ```
 
 Display names are fixed at `startMatch`. `updateScore`, `finishMatch` and
@@ -270,7 +270,8 @@ JUnit 5, no other test libraries.
 
 - Unit tests per operation, including every error case and the "invalid call
   does not change the board" rule.
-- Name normalization: case, surrounding and inner whitespace.
+- Name normalization: case-insensitive match, surrounding whitespace stripped,
+  inner whitespace kept.
 - Acceptance test: the example scenario from the task, asserting the exact
   summary order.
 - Race tests:
@@ -332,8 +333,10 @@ Each commit compiles, passes its tests and adds one step.
 12. `feat`: remove the 999 score limit; only negative scores are rejected,
     and `totalScore()` returns `long` to avoid overflow (`ScoreTooHighException`
     and `Scores` removed)
-13. `docs`: README (assumptions, reasoning, trade-offs, and the additional
+13. `feat`: simplify team name normalization to `strip()`; whitespace inside a
+    name is no longer collapsed (case-insensitive comparison is kept)
+14. `docs`: README (assumptions, reasoning, trade-offs, and the additional
     operation: why it was chosen, asynchronous delivery and the deadlock
     limitation as future work); assumptions move from section 2 here, and
     section 2 links to README
-14. `docs`: AI.md
+15. `docs`: AI.md

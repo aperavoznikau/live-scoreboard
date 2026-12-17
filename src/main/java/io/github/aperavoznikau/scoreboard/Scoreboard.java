@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * Live Football World Cup scoreboard: keeps the matches currently in progress.
  *
- * <p>Team names are normalized: surrounding whitespace is removed, inner whitespace
- * is collapsed to a single space, and names are compared case-insensitively.
+ * <p>Team names are normalized: surrounding whitespace is removed, and names are compared
+ * case-insensitively. Whitespace inside a name is kept as given.
  */
 public interface Scoreboard {
 

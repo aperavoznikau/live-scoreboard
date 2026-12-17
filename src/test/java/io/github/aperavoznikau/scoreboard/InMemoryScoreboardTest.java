@@ -25,10 +25,17 @@ class InMemoryScoreboardTest {
     }
 
     @Test
-    void startMatchNormalizesWhitespaceAndKeepsCase() {
-        Match match = scoreboard.startMatch("  Costa \t\u2003Rica ", "USA");
+    void startMatchStripsSurroundingWhitespaceAndKeepsCase() {
+        Match match = scoreboard.startMatch(" \u2003Costa Rica\t", "USA");
 
         assertEquals(new Match("Costa Rica", "USA", 0, 0), match);
+    }
+
+    @Test
+    void startMatchKeepsWhitespaceInsideName() {
+        Match match = scoreboard.startMatch("Costa  Rica", "USA");
+
+        assertEquals(new Match("Costa  Rica", "USA", 0, 0), match);
     }
 
     @Test
@@ -118,7 +125,7 @@ class InMemoryScoreboardTest {
     void updateScoreFindsMatchByNormalizedNamesAndKeepsNamesFromStart() {
         scoreboard.startMatch("Costa Rica", "USA");
 
-        Match match = scoreboard.updateScore(" costa  RICA", "usa", 1, 0);
+        Match match = scoreboard.updateScore(" costa RICA ", "usa", 1, 0);
 
         assertEquals(new Match("Costa Rica", "USA", 1, 0), match);
     }
@@ -259,7 +266,7 @@ class InMemoryScoreboardTest {
     void finishMatchFindsMatchByNormalizedNamesAndKeepsNamesFromStart() {
         scoreboard.startMatch("Costa Rica", "USA");
 
-        Match match = scoreboard.finishMatch(" costa  RICA", "usa");
+        Match match = scoreboard.finishMatch(" costa RICA ", "usa");
 
         assertEquals(new Match("Costa Rica", "USA", 0, 0), match);
     }
