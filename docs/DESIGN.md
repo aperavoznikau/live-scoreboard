@@ -30,7 +30,7 @@ README commit, and this section will then link to it.
 | 3 | Match identity | A match in progress is identified by its (home, away) pair. Swapped order does not match. |
 | 4 | Team names | Normalized: trimmed, inner whitespace collapsed, compared case-insensitively (`Locale.ROOT`). Displayed as given on start (after whitespace normalization). No check against a list of national teams. |
 | 5 | Invalid names | `null`, empty or blank names are rejected. A team cannot play itself (after normalization). |
-| 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Each score must be from 0 to 999: a sanity limit that rejects garbage input such as typos or uninitialized values. |
+| 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Negative values are rejected; there is no upper limit. |
 | 7 | Unknown match | Updating or finishing a match that is not in progress is an error, not a no-op. |
 | 8 | Finish | A finished match is removed; no history is kept. The same teams may start a new match afterwards. |
 | 9 | Summary | Immutable snapshot. Tie-break uses the order of `startMatch` calls, not wall-clock time. |
@@ -68,7 +68,6 @@ All exceptions are unchecked and specific to the case. Argument errors extend
 | `null`, empty or blank team name | `InvalidTeamNameException` | `IllegalArgumentException` | all operations taking team names |
 | Home and away are the same team | `SameTeamException` | `IllegalArgumentException` | `startMatch` |
 | Negative score | `NegativeScoreException` | `IllegalArgumentException` | `updateScore` |
-| Score above 999 | `ScoreTooHighException` | `IllegalArgumentException` | `updateScore` |
 | Team already in a match in progress | `TeamAlreadyPlayingException` | `IllegalStateException` | `startMatch` |
 | No match in progress for (home, away) | `MatchNotFoundException` | `IllegalStateException` | `updateScore`, `finishMatch` |
 | `null` listener | `InvalidListenerException` | `IllegalArgumentException` | `subscribe` (section 6) |
@@ -85,11 +84,10 @@ changes the board. Check order is fixed: team names first, then scores.
 |---|---|---|
 | `Scoreboard` | public | API |
 | `Match` | public | Immutable snapshot returned to callers |
-| `InMemoryScoreboard` | public | The only implementation |
+| `InMemoryScoreboard` | public | The only implementation; also checks that scores are not negative |
 | `LiveMatch` | package-private | Mutable internal state of one match in progress |
 | `TeamNames` | package-private | Team name validation, normalization and comparison key |
-| `Scores` | package-private | Score validation (0 to 999) |
-| 8 exceptions | public | See table above |
+| 7 exceptions | public | See table above |
 | `ScoreboardListener`, `ScoreboardEvent`, `EventType`, `Subscription` | public | Events, section 6 |
 
 ### Team name normalization
@@ -121,13 +119,14 @@ Only `InMemoryScoreboard` creates and mutates it, always under the board's lock.
 ### Ordering
 
 ```java
-Comparator.comparingInt(LiveMatch::totalScore).reversed()
+Comparator.comparingLong(LiveMatch::totalScore).reversed()
           .thenComparing(Comparator.comparingLong(LiveMatch::startSequence).reversed())
 ```
 
 The rule from the task is readable directly in the comparator; it does not
-depend on list order or sort stability. The total cannot overflow `int`:
-each score is at most 999.
+depend on list order or sort stability. `totalScore()` returns `long`:
+scores have no upper limit, and the sum of two large `int` scores would
+overflow `int` and sort a high-scoring match last.
 
 ### Operations
 
@@ -317,11 +316,11 @@ Each commit compiles, passes its tests and adds one step.
    name validation and normalization, `InvalidTeamNameException`,
    `SameTeamException`, `TeamAlreadyPlayingException`)
 5. `feat`: update score (`NegativeScoreException`, `ScoreTooHighException`,
-   `MatchNotFoundException`)
+   `MatchNotFoundException`; the upper limit is removed in step 12)
 6. `feat`: summary ordering, plus the acceptance test from the task and
    "rejected update leaves the score unchanged" tests
 7. `refactor`: extract team name and score validation into `TeamNames` and
-   `Scores` (no behaviour change)
+   `Scores` (no behaviour change; `Scores` removed in step 12)
 8. `feat`: finish a match
 9. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
    (replaced by `synchronized` in step 11)
@@ -330,8 +329,11 @@ Each commit compiles, passes its tests and adds one step.
     `ListenerReentrancyException`)
 11. `refactor`: replace `ReentrantReadWriteLock` with `synchronized` on a
     private lock object (section 5)
-12. `docs`: README (assumptions, reasoning, trade-offs, and the additional
+12. `feat`: remove the 999 score limit; only negative scores are rejected,
+    and `totalScore()` returns `long` to avoid overflow (`ScoreTooHighException`
+    and `Scores` removed)
+13. `docs`: README (assumptions, reasoning, trade-offs, and the additional
     operation: why it was chosen, asynchronous delivery and the deadlock
     limitation as future work); assumptions move from section 2 here, and
     section 2 links to README
-13. `docs`: AI.md
+14. `docs`: AI.md

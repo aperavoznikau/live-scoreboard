@@ -30,12 +30,11 @@ public interface Scoreboard {
      *
      * @param homeTeam  home team name, as in {@link #startMatch}
      * @param awayTeam  away team name, as in {@link #startMatch}
-     * @param homeScore new home score, from 0 to 999
-     * @param awayScore new away score, from 0 to 999
+     * @param homeScore new home score, not negative
+     * @param awayScore new away score, not negative
      * @return snapshot of the updated match, with team names as given on start
      * @throws InvalidTeamNameException if a name is {@code null}, empty or blank
      * @throws NegativeScoreException   if a score is negative
-     * @throws ScoreTooHighException    if a score is above 999
      * @throws ListenerReentrancyException if called from a {@link ScoreboardListener}
      * @throws MatchNotFoundException   if there is no match in progress between these teams
      *                                  in this home/away order

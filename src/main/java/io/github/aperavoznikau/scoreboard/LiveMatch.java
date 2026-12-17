@@ -35,8 +35,9 @@ final class LiveMatch {
         this.awayScore = awayScore;
     }
 
-    int totalScore() {
-        return homeScore + awayScore;
+    // long, because the sum of two large int scores would overflow int.
+    long totalScore() {
+        return (long) homeScore + awayScore;
     }
 
     /** Increases with each started match; a higher value means started more recently. */

@@ -127,8 +127,12 @@ class InMemoryScoreboardTest {
     void updateScoreAcceptsScoreBoundaries() {
         scoreboard.startMatch("Mexico", "Canada");
 
-        assertEquals(new Match("Mexico", "Canada", 0, 999), scoreboard.updateScore("Mexico", "Canada", 0, 999));
-        assertEquals(new Match("Mexico", "Canada", 999, 0), scoreboard.updateScore("Mexico", "Canada", 999, 0));
+        assertEquals(new Match("Mexico", "Canada", 0, Integer.MAX_VALUE),
+                scoreboard.updateScore("Mexico", "Canada", 0, Integer.MAX_VALUE));
+        assertEquals(new Match("Mexico", "Canada", Integer.MAX_VALUE, 0),
+                scoreboard.updateScore("Mexico", "Canada", Integer.MAX_VALUE, 0));
+        assertEquals(new Match("Mexico", "Canada", Integer.MAX_VALUE, Integer.MAX_VALUE),
+                scoreboard.updateScore("Mexico", "Canada", Integer.MAX_VALUE, Integer.MAX_VALUE));
     }
 
     @ParameterizedTest
@@ -137,15 +141,6 @@ class InMemoryScoreboardTest {
         scoreboard.startMatch("Mexico", "Canada");
 
         assertThrows(NegativeScoreException.class,
-                () -> scoreboard.updateScore("Mexico", "Canada", homeScore, awayScore));
-    }
-
-    @ParameterizedTest
-    @CsvSource({"1000, 0", "0, 1000", "2147483647, 0"})
-    void updateScoreRejectsScoreAboveMaximum(int homeScore, int awayScore) {
-        scoreboard.startMatch("Mexico", "Canada");
-
-        assertThrows(ScoreTooHighException.class,
                 () -> scoreboard.updateScore("Mexico", "Canada", homeScore, awayScore));
     }
 
@@ -188,7 +183,6 @@ class InMemoryScoreboardTest {
         scoreboard.updateScore("Mexico", "Canada", 2, 1);
 
         assertThrows(NegativeScoreException.class, () -> scoreboard.updateScore("Mexico", "Canada", -1, 0));
-        assertThrows(ScoreTooHighException.class, () -> scoreboard.updateScore("Mexico", "Canada", 0, 1000));
         assertThrows(MatchNotFoundException.class, () -> scoreboard.updateScore("Canada", "Mexico", 0, 0));
 
         assertEquals(List.of(new Match("Mexico", "Canada", 2, 1)), scoreboard.getSummary());
@@ -197,7 +191,6 @@ class InMemoryScoreboardTest {
     @Test
     void updateScoreChecksScoresBeforeLookingUpMatch() {
         assertThrows(NegativeScoreException.class, () -> scoreboard.updateScore("Mexico", "Canada", -1, 0));
-        assertThrows(ScoreTooHighException.class, () -> scoreboard.updateScore("Mexico", "Canada", 1000, 0));
     }
 
     @Test
@@ -303,6 +296,19 @@ class InMemoryScoreboardTest {
 
         assertEquals(List.of(
                 new Match("Mexico", "Canada", 3, 2),
+                new Match("Spain", "Brazil", 1, 0)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void getSummaryOrdersByTotalScoreEvenWhenTotalExceedsIntRange() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+        scoreboard.updateScore("Mexico", "Canada", Integer.MAX_VALUE, 1);
+        scoreboard.updateScore("Spain", "Brazil", 1, 0);
+
+        assertEquals(List.of(
+                new Match("Mexico", "Canada", Integer.MAX_VALUE, 1),
                 new Match("Spain", "Brazil", 1, 0)
         ), scoreboard.getSummary());
     }

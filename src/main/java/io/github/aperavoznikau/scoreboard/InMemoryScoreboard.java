@@ -21,7 +21,7 @@ public final class InMemoryScoreboard implements Scoreboard {
 
     private static final System.Logger LOGGER = System.getLogger(InMemoryScoreboard.class.getName());
     private static final Comparator<LiveMatch> SUMMARY_ORDER =
-            Comparator.comparingInt(LiveMatch::totalScore).reversed()
+            Comparator.comparingLong(LiveMatch::totalScore).reversed()
                     .thenComparing(Comparator.comparingLong(LiveMatch::startSequence).reversed());
 
     // Private, so no outside code can synchronize on it and interfere with the board.
@@ -61,8 +61,8 @@ public final class InMemoryScoreboard implements Scoreboard {
     public Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore) {
         String home = TeamNames.normalize(homeTeam, "homeTeam");
         String away = TeamNames.normalize(awayTeam, "awayTeam");
-        Scores.requireValid(homeScore, "homeScore");
-        Scores.requireValid(awayScore, "awayScore");
+        requireNotNegative(homeScore, "homeScore");
+        requireNotNegative(awayScore, "awayScore");
         requireNotCalledFromListener();
 
         synchronized (lock) {
@@ -149,6 +149,12 @@ public final class InMemoryScoreboard implements Scoreboard {
     private void requireNotPlaying(String team, String teamKey) {
         if (matches.stream().anyMatch(match -> match.involves(teamKey))) {
             throw new TeamAlreadyPlayingException(team);
+        }
+    }
+
+    private static void requireNotNegative(int score, String parameterName) {
+        if (score < 0) {
+            throw new NegativeScoreException(parameterName, score);
         }
     }
 }
