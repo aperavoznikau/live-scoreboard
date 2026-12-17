@@ -1,7 +1,8 @@
 package io.github.aperavoznikau.scoreboard;
 
 /**
- * Mutable state of a match in progress. Owned and mutated only by {@link InMemoryScoreboard}.
+ * Mutable state of a match in progress. Owned by {@link InMemoryScoreboard} and accessed
+ * only under its lock, so the fields need no synchronization of their own.
  */
 final class LiveMatch {
 
