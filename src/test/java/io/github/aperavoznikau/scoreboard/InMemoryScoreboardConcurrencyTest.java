@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Race tests. Races are not deterministic, so each test repeats the scenario many times
- * and releases all threads at once to maximize overlap. A real deadlock would block in
- * {@code lock()}, which ignores interrupts, so the timeout runs the test in a separate
- * thread and workers are daemon threads joined with a timeout.
+ * and releases all threads at once to maximize overlap. A real deadlock would block while
+ * entering a {@code synchronized} block, which ignores interrupts, so the timeout runs the
+ * test in a separate thread and workers are daemon threads joined with a timeout.
  */
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class InMemoryScoreboardConcurrencyTest {

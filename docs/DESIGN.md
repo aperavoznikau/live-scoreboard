@@ -109,7 +109,7 @@ spelling the caller used to find the match.
 
 Holds display names, normalized keys, current score and `startSequence`
 (a number assigned on start, increasing with each `startMatch` call).
-Only `InMemoryScoreboard` creates and mutates it, always under the write lock.
+Only `InMemoryScoreboard` creates and mutates it, always under the board's lock.
 `toMatch()` produces the public snapshot.
 
 ### Storage
@@ -131,14 +131,14 @@ each score is at most 999.
 
 ### Operations
 
-- `startMatch`: validate names, normalize, reject same team; under the write lock
+- `startMatch`: validate names, normalize, reject same team; under the lock
   reject if either team is in a match in progress, then add a `LiveMatch` with 0–0
   and the next `startSequence`.
-- `updateScore`: validate names and scores; under the write lock find the match
+- `updateScore`: validate names and scores; under the lock find the match
   by (home, away) keys and set both scores.
-- `finishMatch`: validate names; under the write lock find and remove the match;
+- `finishMatch`: validate names; under the lock find and remove the match;
   return its final snapshot.
-- `getSummary`: under the read lock sort a copy and map it to `Match` snapshots.
+- `getSummary`: under the lock sort a copy and map it to `Match` snapshots.
 
 ## 5. Concurrency
 
@@ -149,24 +149,27 @@ The risk is compound operations, not the collection itself:
   at the same moment could both pass the check.
 - `getSummary` must not mix scores from before and after a concurrent update.
 
-Chosen: one `ReentrantReadWriteLock` (non-fair) per board. Mutations take the
-write lock; `getSummary` takes the read lock. Every `lock()` is paired with
-`unlock()` in a `finally` block.
+Chosen: one `synchronized (lock)` block per method, on a private
+`final Object lock`. Argument validation runs before entering the block, so
+invalid calls never wait for the lock. Every method that reads or changes the
+board, `getSummary` included, holds the lock for its whole body, so every
+check-then-act sequence is atomic. The monitor is released automatically on return and on any
+exception, so no `finally` is needed.
 
-Trade-off, stated honestly: with tens of matches the critical sections take
-microseconds, so the read/write split gives no measurable gain over a single
-`synchronized` lock at this scale. It was chosen because it expresses the
-access pattern of a scoreboard (many readers, rare writes) and keeps
-`getSummary` callers from blocking each other. Cost: more code than
-`synchronized`, and a non-fair lock can delay writers under a constant
-stream of reads.
+Why a private lock object rather than `synchronized` methods: no outside code
+can synchronize on it and block or deadlock the board by accident.
+
+Trade-off, stated honestly: summary readers now serialize with each other and
+with writers. With tens of matches the critical sections take microseconds, so
+this is not measurable at this scale, and the code is shorter and harder to
+get wrong than an explicit lock.
 
 Considered and rejected:
 
 | Option | Why not |
 |---|---|
 | `ConcurrentHashMap` alone | Protects single map operations, not the cross-match "one team, one match" invariant. A lock would still be needed. |
-| One `synchronized` lock | Simplest and correct; the main alternative. Rejected only because summary readers would serialize. |
+| `ReentrantReadWriteLock` (used before, in step 9) | Lets summary readers run in parallel, but needs `lock()`/`unlock()` in `try/finally` in every method, and a non-fair lock can delay writers under a constant stream of reads. The gain is not measurable with tens of matches. Worth revisiting only if contention on `getSummary` is measured. |
 | Immutable state in `AtomicReference` (copy-on-write + CAS) | Lock-free reads, but the update function may re-run under contention and must be side-effect free; harder to read for a small library. |
 
 ## 6. Additional operation: match events
@@ -203,7 +206,7 @@ public interface Subscription extends AutoCloseable {
 
 ### Delivery
 
-- Synchronous, in the calling thread, while the write lock is held. Listeners
+- Synchronous, in the calling thread, while the lock is held. Listeners
   are called in subscription order.
 - Guarantee: events reach every listener in exactly the order the changes were
   applied, and before the mutating method returns.
@@ -222,18 +225,19 @@ and delivery continues with the next listener. The operation still succeeds:
 the change was already applied, and one faulty listener must not break the
 board or the other listeners. `Error`s are not caught: an `Error` propagates
 to the caller after the change is applied and skips the remaining listeners;
-the write lock is still released in `finally`.
+the lock is still released, because a `synchronized` block always exits its
+monitor.
 
 ### Listener calling the board
 
-- Reading (`getSummary()`) from a listener is allowed: the thread that holds
-  the write lock may take the read lock.
+- Reading (`getSummary()`) from a listener is allowed: `synchronized` is
+  reentrant, so the thread that already holds the lock may enter it again.
 - Mutating (`startMatch`, `updateScore`, `finishMatch`) from a listener throws
   `ListenerReentrancyException`. Otherwise a listener that updates the score
   on `SCORE_UPDATED` would recurse until `StackOverflowError`.
 - Implementation: every mutating method validates its arguments, then checks
-  `lock.isWriteLockedByCurrentThread()` before calling `lock()`. Outside
-  delivery a thread never holds the write lock when it enters a public method,
+  `Thread.holdsLock(lock)` before entering `synchronized (lock)`. Outside
+  delivery a thread never holds the lock when it enters a public method,
   so this is true only for a call from a listener. No extra flag is needed,
   and nothing can be left in a wrong state if a listener throws an `Error`.
 - Argument errors win: a listener passing invalid arguments gets the argument
@@ -243,7 +247,7 @@ the write lock is still released in `finally`.
 
 ### Known limitation: deadlock
 
-A listener runs while the board holds its write lock. If a listener waits for
+A listener runs while the board holds its lock. If a listener waits for
 another thread that calls a locking board method (any method except
 `subscribe` and `Subscription.close`, even `getSummary()`), or takes an
 external lock held by such a thread, the two threads deadlock. This is the
@@ -280,10 +284,10 @@ JUnit 5, no other test libraries.
     `ConcurrentModificationException`) is thrown and every result is ordered.
 
 Threads are released together with a `CountDownLatch` to maximize overlap.
-`lock()` cannot be interrupted, so the default `@Timeout` would not stop a real
-deadlock. Race tests use `@Timeout(threadMode = SEPARATE_THREAD)`, daemon
-worker threads and joins with a timeout, so a deadlock fails the build instead
-of hanging it.
+Waiting to enter a `synchronized` block cannot be interrupted, so the default
+`@Timeout` would not stop a real deadlock. Race tests use
+`@Timeout(threadMode = SEPARATE_THREAD)`, daemon worker threads and joins with
+a timeout, so a deadlock fails the build instead of hanging it.
 
 Events:
 
@@ -320,11 +324,14 @@ Each commit compiles, passes its tests and adds one step.
    `Scores` (no behaviour change)
 8. `feat`: finish a match
 9. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
+   (replaced by `synchronized` in step 11)
 10. `feat`: subscribe to match events (section 6: `ScoreboardListener`,
     `ScoreboardEvent`, `EventType`, `Subscription`, `InvalidListenerException`,
     `ListenerReentrancyException`)
-11. `docs`: README (assumptions, reasoning, trade-offs, and the additional
+11. `refactor`: replace `ReentrantReadWriteLock` with `synchronized` on a
+    private lock object (section 5)
+12. `docs`: README (assumptions, reasoning, trade-offs, and the additional
     operation: why it was chosen, asynchronous delivery and the deadlock
     limitation as future work); assumptions move from section 2 here, and
     section 2 links to README
-12. `docs`: AI.md
+13. `docs`: AI.md
