@@ -1,7 +1,9 @@
 # Design: Live Football World Cup Scoreboard
 
-Status: draft for implementation. Decisions below were agreed before coding;
+Status: implemented. This document guided the implementation step by step;
 alternatives that were considered are listed with the reason they were rejected.
+Some decisions changed during implementation (see the commit plan in section 8);
+the text below describes the final state.
 
 ## 1. Scope
 
@@ -20,22 +22,7 @@ Out of scope: persistence, match history, CLI / `main`, team-list validation.
 
 ## 2. Assumptions
 
-README.md is the single source of assumptions. This table moves there in the
-README commit, and this section will then link to it.
-
-| # | Topic | Assumption |
-|---|---|---|
-| 1 | Start | A match starts 0–0. First team is home, second is away. |
-| 2 | Team uniqueness | A team can be in at most one match in progress. |
-| 3 | Match identity | A match in progress is identified by its (home, away) pair. Swapped order does not match. |
-| 4 | Team names | Normalized: surrounding whitespace removed (`strip()`), compared case-insensitively (`Locale.ROOT`). Whitespace inside a name is kept as given, so `Costa  Rica` and `Costa Rica` are different teams. Displayed as given on start, without surrounding whitespace. No check against a list of national teams. |
-| 5 | Invalid names | `null`, empty or blank names are rejected. A team cannot play itself (after normalization). |
-| 6 | Score update | Absolute values (home, away), not increments. Decreasing is allowed (corrections). Negative values are rejected; there is no upper limit. |
-| 7 | Unknown match | Updating or finishing a match that is not in progress is an error, not a no-op. |
-| 8 | Finish | A finished match is removed; no history is kept. The same teams may start a new match afterwards. |
-| 9 | Summary | Immutable snapshot. Tie-break uses the order of `startMatch` calls, not wall-clock time. |
-| 10 | Concurrency | All operations are safe to call from multiple threads. |
-| 11 | Storage | In memory only. |
+The assumptions are kept in one place: [README.md, "Assumptions"](../README.md#assumptions).
 
 ## 3. Public API
 
@@ -337,6 +324,6 @@ Each commit compiles, passes its tests and adds one step.
     name is no longer collapsed (case-insensitive comparison is kept)
 14. `docs`: README (assumptions, reasoning, trade-offs, and the additional
     operation: why it was chosen, asynchronous delivery and the deadlock
-    limitation as future work); assumptions move from section 2 here, and
-    section 2 links to README
+    limitation as future work); assumptions move from section 2 to the
+    README, and section 2 links to it
 15. `docs`: AI.md
