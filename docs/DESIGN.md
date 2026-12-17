@@ -316,11 +316,13 @@ Each commit compiles, passes its tests and adds one step.
    `MatchNotFoundException`)
 6. `feat`: summary ordering, plus the acceptance test from the task and
    "rejected update leaves the score unchanged" tests
-7. `feat`: finish a match
-8. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
-9. `docs`: README (assumptions, reasoning, trade-offs); assumptions move from
-   section 2 here, and section 2 links to README
-10. `feat`: subscribe to match events (section 6: `ScoreboardListener`,
+7. `refactor`: extract team name and score validation into `TeamNames` and
+   `Scores` (no behaviour change)
+8. `feat`: finish a match
+9. `feat`: thread safety with `ReentrantReadWriteLock`, plus race tests
+10. `docs`: README (assumptions, reasoning, trade-offs); assumptions move from
+    section 2 here, and section 2 links to README
+11. `feat`: subscribe to match events (section 6: `ScoreboardListener`,
     `ScoreboardEvent`, `EventType`, `Subscription`, `InvalidListenerException`,
     `ListenerReentrancyException`), with a README section
-11. `docs`: AI.md
+12. `docs`: AI.md
