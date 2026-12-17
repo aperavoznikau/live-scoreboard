@@ -41,6 +41,19 @@ public interface Scoreboard {
     Match updateScore(String homeTeam, String awayTeam, int homeScore, int awayScore);
 
     /**
+     * Finishes a match in progress and removes it from the scoreboard. No history is kept,
+     * so the same teams may start a new match afterwards.
+     *
+     * @param homeTeam home team name, as in {@link #startMatch}
+     * @param awayTeam away team name, as in {@link #startMatch}
+     * @return snapshot of the match with its final score, with team names as given on start
+     * @throws InvalidTeamNameException if a name is {@code null}, empty or blank
+     * @throws MatchNotFoundException   if there is no match in progress between these teams
+     *                                  in this home/away order
+     */
+    Match finishMatch(String homeTeam, String awayTeam);
+
+    /**
      * Returns the matches in progress ordered by total score, highest first.
      * Matches with the same total score are ordered by start, most recently started first.
      *

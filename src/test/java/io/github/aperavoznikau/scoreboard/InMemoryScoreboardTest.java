@@ -163,6 +163,14 @@ class InMemoryScoreboardTest {
     }
 
     @Test
+    void updateScoreRejectsFinishedMatch() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.finishMatch("Mexico", "Canada");
+
+        assertThrows(MatchNotFoundException.class, () -> scoreboard.updateScore("Mexico", "Canada", 1, 0));
+    }
+
+    @Test
     void updateScoreRejectsSwappedHomeAndAwayTeams() {
         scoreboard.startMatch("Mexico", "Canada");
 
@@ -190,6 +198,88 @@ class InMemoryScoreboardTest {
     void updateScoreChecksScoresBeforeLookingUpMatch() {
         assertThrows(NegativeScoreException.class, () -> scoreboard.updateScore("Mexico", "Canada", -1, 0));
         assertThrows(ScoreTooHighException.class, () -> scoreboard.updateScore("Mexico", "Canada", 1000, 0));
+    }
+
+    @Test
+    void finishMatchReturnsFinalScore() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.updateScore("Mexico", "Canada", 0, 5);
+
+        Match match = scoreboard.finishMatch("Mexico", "Canada");
+
+        assertEquals(new Match("Mexico", "Canada", 0, 5), match);
+    }
+
+    @Test
+    void finishMatchRemovesMatchFromSummary() {
+        scoreboard.startMatch("Mexico", "Canada");
+
+        scoreboard.finishMatch("Mexico", "Canada");
+
+        assertEquals(List.of(), scoreboard.getSummary());
+    }
+
+    @Test
+    void finishMatchLeavesOtherMatchesInProgress() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.startMatch("Spain", "Brazil");
+        scoreboard.startMatch("Germany", "France");
+
+        scoreboard.finishMatch("Spain", "Brazil");
+
+        assertEquals(List.of(
+                new Match("Germany", "France", 0, 0),
+                new Match("Mexico", "Canada", 0, 0)
+        ), scoreboard.getSummary());
+    }
+
+    @Test
+    void finishMatchRejectsMatchNotInProgress() {
+        assertThrows(MatchNotFoundException.class, () -> scoreboard.finishMatch("Mexico", "Canada"));
+    }
+
+    @Test
+    void finishMatchRejectsAlreadyFinishedMatch() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.finishMatch("Mexico", "Canada");
+
+        assertThrows(MatchNotFoundException.class, () -> scoreboard.finishMatch("Mexico", "Canada"));
+    }
+
+    @Test
+    void finishMatchRejectsSwappedHomeAndAwayTeams() {
+        scoreboard.startMatch("Mexico", "Canada");
+
+        assertThrows(MatchNotFoundException.class, () -> scoreboard.finishMatch("Canada", "Mexico"));
+        assertEquals(List.of(new Match("Mexico", "Canada", 0, 0)), scoreboard.getSummary());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    void finishMatchRejectsInvalidTeamName(String invalidName) {
+        assertThrows(InvalidTeamNameException.class, () -> scoreboard.finishMatch(invalidName, "Canada"));
+        assertThrows(InvalidTeamNameException.class, () -> scoreboard.finishMatch("Mexico", invalidName));
+    }
+
+    @Test
+    void finishMatchFindsMatchByNormalizedNamesAndKeepsNamesFromStart() {
+        scoreboard.startMatch("Costa Rica", "USA");
+
+        Match match = scoreboard.finishMatch(" costa  RICA", "usa");
+
+        assertEquals(new Match("Costa Rica", "USA", 0, 0), match);
+    }
+
+    @Test
+    void finishMatchAllowsSameTeamsToStartAgain() {
+        scoreboard.startMatch("Mexico", "Canada");
+        scoreboard.updateScore("Mexico", "Canada", 2, 2);
+        scoreboard.finishMatch("Mexico", "Canada");
+
+        Match match = scoreboard.startMatch("Canada", "Mexico");
+
+        assertEquals(new Match("Canada", "Mexico", 0, 0), match);
     }
 
     @Test

@@ -46,6 +46,16 @@ public final class InMemoryScoreboard implements Scoreboard {
     }
 
     @Override
+    public Match finishMatch(String homeTeam, String awayTeam) {
+        String home = TeamNames.normalize(homeTeam, "homeTeam");
+        String away = TeamNames.normalize(awayTeam, "awayTeam");
+
+        LiveMatch match = findMatch(home, away);
+        matches.remove(match);
+        return match.toMatch();
+    }
+
+    @Override
     public List<Match> getSummary() {
         return matches.stream()
                 .sorted(SUMMARY_ORDER)
