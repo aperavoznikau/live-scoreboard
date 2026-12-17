@@ -3,6 +3,8 @@ package io.github.aperavoznikau.scoreboard;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -12,9 +14,13 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * board run under a write lock, so a check and the change that follows it (for example,
  * "team is not playing" and adding the match) are atomic. {@link #getSummary()} runs under
  * a read lock, so concurrent readers do not block each other and always see a consistent state.
+ *
+ * <p>Events are delivered to listeners while the write lock is held, which keeps them in the
+ * exact order of the changes. See {@link ScoreboardListener} for what this means for listeners.
  */
 public final class InMemoryScoreboard implements Scoreboard {
 
+    private static final System.Logger LOGGER = System.getLogger(InMemoryScoreboard.class.getName());
     private static final Comparator<LiveMatch> SUMMARY_ORDER =
             Comparator.comparingInt(LiveMatch::totalScore).reversed()
                     .thenComparing(Comparator.comparingLong(LiveMatch::startSequence).reversed());
@@ -25,6 +31,9 @@ public final class InMemoryScoreboard implements Scoreboard {
     private final List<LiveMatch> matches = new ArrayList<>();
     private long nextStartSequence;
 
+    // Thread-safe on its own: subscribing or unsubscribing during delivery is allowed.
+    private final List<ScoreboardListener> listeners = new CopyOnWriteArrayList<>();
+
     @Override
     public Match startMatch(String homeTeam, String awayTeam) {
         String home = TeamNames.normalize(homeTeam, "homeTeam");
@@ -34,6 +43,7 @@ public final class InMemoryScoreboard implements Scoreboard {
         if (homeKey.equals(awayKey)) {
             throw new SameTeamException(home);
         }
+        requireNotCalledFromListener();
 
         lock.writeLock().lock();
         try {
@@ -42,7 +52,9 @@ public final class InMemoryScoreboard implements Scoreboard {
 
             LiveMatch match = new LiveMatch(home, away, homeKey, awayKey, nextStartSequence++);
             matches.add(match);
-            return match.toMatch();
+            Match snapshot = match.toMatch();
+            publish(EventType.MATCH_STARTED, snapshot);
+            return snapshot;
         } finally {
             lock.writeLock().unlock();
         }
@@ -54,12 +66,15 @@ public final class InMemoryScoreboard implements Scoreboard {
         String away = TeamNames.normalize(awayTeam, "awayTeam");
         Scores.requireValid(homeScore, "homeScore");
         Scores.requireValid(awayScore, "awayScore");
+        requireNotCalledFromListener();
 
         lock.writeLock().lock();
         try {
             LiveMatch match = findMatch(home, away);
             match.updateScore(homeScore, awayScore);
-            return match.toMatch();
+            Match snapshot = match.toMatch();
+            publish(EventType.SCORE_UPDATED, snapshot);
+            return snapshot;
         } finally {
             lock.writeLock().unlock();
         }
@@ -69,12 +84,15 @@ public final class InMemoryScoreboard implements Scoreboard {
     public Match finishMatch(String homeTeam, String awayTeam) {
         String home = TeamNames.normalize(homeTeam, "homeTeam");
         String away = TeamNames.normalize(awayTeam, "awayTeam");
+        requireNotCalledFromListener();
 
         lock.writeLock().lock();
         try {
             LiveMatch match = findMatch(home, away);
             matches.remove(match);
-            return match.toMatch();
+            Match snapshot = match.toMatch();
+            publish(EventType.MATCH_FINISHED, snapshot);
+            return snapshot;
         } finally {
             lock.writeLock().unlock();
         }
@@ -90,6 +108,41 @@ public final class InMemoryScoreboard implements Scoreboard {
                     .toList();
         } finally {
             lock.readLock().unlock();
+        }
+    }
+
+    @Override
+    public Subscription subscribe(ScoreboardListener listener) {
+        if (listener == null) {
+            throw new InvalidListenerException();
+        }
+        listeners.add(listener);
+
+        AtomicBoolean closed = new AtomicBoolean();
+        return () -> {
+            if (closed.compareAndSet(false, true)) {
+                listeners.remove(listener);
+            }
+        };
+    }
+
+    // Outside event delivery no caller holds the write lock when entering a public method,
+    // so holding it here means the call comes from a listener.
+    private void requireNotCalledFromListener() {
+        if (lock.isWriteLockedByCurrentThread()) {
+            throw new ListenerReentrancyException();
+        }
+    }
+
+    // Caller must hold the write lock.
+    private void publish(EventType type, Match match) {
+        ScoreboardEvent event = new ScoreboardEvent(type, match);
+        for (ScoreboardListener listener : listeners) {
+            try {
+                listener.onEvent(event);
+            } catch (RuntimeException e) {
+                LOGGER.log(System.Logger.Level.WARNING, "Listener failed on " + event, e);
+            }
         }
     }
 

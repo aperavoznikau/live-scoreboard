@@ -18,6 +18,7 @@ public interface Scoreboard {
      * @return snapshot of the started match
      * @throws InvalidTeamNameException     if a name is {@code null}, empty or blank
      * @throws SameTeamException            if both names refer to the same team
+     * @throws ListenerReentrancyException  if called from a {@link ScoreboardListener}
      * @throws TeamAlreadyPlayingException  if either team is already in a match in progress
      */
     Match startMatch(String homeTeam, String awayTeam);
@@ -35,6 +36,7 @@ public interface Scoreboard {
      * @throws InvalidTeamNameException if a name is {@code null}, empty or blank
      * @throws NegativeScoreException   if a score is negative
      * @throws ScoreTooHighException    if a score is above 999
+     * @throws ListenerReentrancyException if called from a {@link ScoreboardListener}
      * @throws MatchNotFoundException   if there is no match in progress between these teams
      *                                  in this home/away order
      */
@@ -48,6 +50,7 @@ public interface Scoreboard {
      * @param awayTeam away team name, as in {@link #startMatch}
      * @return snapshot of the match with its final score, with team names as given on start
      * @throws InvalidTeamNameException if a name is {@code null}, empty or blank
+     * @throws ListenerReentrancyException if called from a {@link ScoreboardListener}
      * @throws MatchNotFoundException   if there is no match in progress between these teams
      *                                  in this home/away order
      */
@@ -60,4 +63,29 @@ public interface Scoreboard {
      * @return unmodifiable snapshot; later scoreboard changes are not reflected in it
      */
     List<Match> getSummary();
+
+    /**
+     * Subscribes a listener to scoreboard changes: {@link EventType#MATCH_STARTED},
+     * {@link EventType#SCORE_UPDATED} and {@link EventType#MATCH_FINISHED}.
+     *
+     * <p>Delivery contract:
+     * <ul>
+     *   <li>An event is sent only after a successful change; a rejected call sends nothing.
+     *       {@code SCORE_UPDATED} is sent on every successful {@code updateScore},
+     *       even if the score did not change.</li>
+     *   <li>Events are delivered synchronously, in the thread that made the change, before
+     *       that method returns, and in exactly the order the changes were applied.
+     *       Listeners are called in subscription order. Subscribing or closing a subscription
+     *       during delivery takes effect from the next event.</li>
+     *   <li>If a listener throws a {@link RuntimeException}, it is logged and the other listeners
+     *       still receive the event; the change itself is not undone.</li>
+     *   <li>Listeners must follow the rules in {@link ScoreboardListener}, including not waiting
+     *       for other threads that use the board (deadlock risk).</li>
+     * </ul>
+     *
+     * @param listener receives events until the returned subscription is closed
+     * @return subscription to close when events are no longer needed
+     * @throws InvalidListenerException if the listener is {@code null}
+     */
+    Subscription subscribe(ScoreboardListener listener);
 }

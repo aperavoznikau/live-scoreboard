@@ -9,6 +9,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,6 +87,32 @@ class InMemoryScoreboardConcurrencyTest {
         });
 
         assertTrue(scoreboard.getSummary().isEmpty());
+    }
+
+    // Probabilistic: if events were delivered outside the lock, this detects it in most runs, not all.
+    @Test
+    void eventsAreDeliveredOneAtATimeAndInOrderOfChanges() throws InterruptedException {
+        Scoreboard scoreboard = new InMemoryScoreboard();
+        scoreboard.startMatch("Mexico", "Canada");
+        AtomicInteger listenersInFlight = new AtomicInteger();
+        AtomicInteger overlaps = new AtomicInteger();
+        AtomicReference<ScoreboardEvent> lastEvent = new AtomicReference<>();
+        scoreboard.subscribe(event -> {
+            if (listenersInFlight.incrementAndGet() > 1) {
+                overlaps.incrementAndGet();
+            }
+            lastEvent.set(event);
+            listenersInFlight.decrementAndGet();
+        });
+
+        runConcurrently(threadIndex -> {
+            for (int i = 0; i < 2_000; i++) {
+                scoreboard.updateScore("Mexico", "Canada", threadIndex, i % 1000);
+            }
+        });
+
+        assertEquals(0, overlaps.get());
+        assertEquals(scoreboard.getSummary().get(0), lastEvent.get().match());
     }
 
     private static void assertOrderedByTotalScore(List<Match> summary) {
